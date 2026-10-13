@@ -1,6 +1,6 @@
 [project]
 name = "migen"
-version = "0.9.2"
+version = "0.10.0"
 description = "Python toolbox for building complex digital hardware"
 readme = "README.md"
 keywords = ["HDL", "ASIC", "FPGA", "hardware design"]
@@ -14,18 +14,8 @@ classifiers = [
     "Environment :: Console",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.3",
-    "Programming Language :: Python :: 3.4",
-    "Programming Language :: Python :: 3.5",
-    "Programming Language :: Python :: 3.6",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
 ]
-requires-python = ">=3.3"
+requires-python = ">=3.9"
 dependencies = [
     "colorama",
 ]
@@ -36,5 +26,5 @@ Documentation = "https://m-labs.hk/migen/manual"
 "Issue tracker" = "https://git.m-labs.hk/M-Labs/migen/issues"
 
 [build-system]
-requires = ["setuptools>=65.5"]
+requires = ["setuptools>=78"]
 build-backend = "setuptools.build_meta"
