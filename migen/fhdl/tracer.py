@@ -1,7 +1,9 @@
 import inspect
+import weakref
 from sys import version_info
 from opcode import opname
 from collections import defaultdict
+from itertools import count
 
 # All opcodes are 2 bytes in length in Python 3.6
 def _bytecode_length_version_guard(old_len):
@@ -100,14 +102,21 @@ def get_obj_var_name(override=None, default=None):
     return vn
 
 name_to_idx = defaultdict(int)
-classname_to_objs = dict()
+classname_to_objs = defaultdict(lambda: (count(), dict()))
 
 
-def index_id(l, obj):
-    for n, e in enumerate(l):
-        if id(e) == id(obj):
-            return n
-    raise ValueError
+def _object_index(classname, obj):
+    # Indices are never reused, so a signal name does not depend on which
+    # objects have been collected.
+    indices, objs = classname_to_objs[classname]
+    key = id(obj)
+    if key not in objs:
+        try:
+            ref = weakref.ref(obj, lambda _: objs.pop(key, None))
+        except TypeError:  # Kept alive, so that its id cannot be reused.
+            ref = obj
+        objs[key] = ref, next(indices)
+    return objs[key][1]
 
 
 def trace_back(varname=None):
@@ -140,17 +149,7 @@ def trace_back(varname=None):
                 name_to_idx[coname] += 1
         else:
             classname = obj.__class__.__name__.lower()
-            try:
-                objs = classname_to_objs[classname]
-            except KeyError:
-                classname_to_objs[classname] = [obj]
-                idx = 0
-            else:
-                try:
-                    idx = index_id(objs, obj)
-                except ValueError:
-                    idx = len(objs)
-                    objs.append(obj)
+            idx = _object_index(classname, obj)
             classname = remove_underscore(classname)
             l.insert(0, (classname, idx))
 
