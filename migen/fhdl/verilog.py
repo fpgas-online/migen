@@ -185,6 +185,9 @@ def _list_comb_wires_regs(f):
     return w, r
 
 
+_attr_escapes = str.maketrans({"\\": "\\\\", "\"": "\\\"", "\n": "\\n", "\r": "\\015"})
+
+
 def _printattr(attr, attr_translate):
     r = ""
     firsta = True
@@ -202,7 +205,10 @@ def _printattr(attr, attr_translate):
         if not firsta:
             r += ", "
         firsta = False
-        const_expr = "\"" + attr_value + "\"" if not isinstance(attr_value, int) else str(attr_value)
+        if isinstance(attr_value, int):
+            const_expr = str(int(attr_value))
+        else:
+            const_expr = "\"" + attr_value.translate(_attr_escapes) + "\""
         r += attr_name + " = " + const_expr
     if r:
         r = "(* " + r + " *)"
