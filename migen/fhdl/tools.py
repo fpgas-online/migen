@@ -13,6 +13,23 @@ class _SignalLister(NodeVisitor):
         self.output_list.add(node)
 
 
+def _slice_through(node):
+    # A sliced target is sliced through, so that its bits outside the slice are
+    # neither listed nor driven.
+    if isinstance(node.value, _Slice):
+        v = node.value
+        return _slice_through(_Slice(v.value, v.start + node.start, v.start + node.stop))
+    if isinstance(node.value, Cat):
+        parts, offset = [], 0
+        for e in node.value.l:
+            start, stop = max(node.start - offset, 0), min(node.stop - offset, len(e))
+            if start < stop:
+                parts.append(_slice_through(_Slice(e, start, stop)))
+            offset += len(e)
+        return Cat(*parts)
+    return node
+
+
 class _TargetLister(NodeVisitor):
     def __init__(self):
         self.output_list = set()
@@ -21,6 +38,14 @@ class _TargetLister(NodeVisitor):
     def visit_Signal(self, node):
         if self.target_context:
             self.output_list.add(node)
+
+    def visit_Slice(self, node):
+        if self.target_context:
+            node = _slice_through(node)
+        if isinstance(node, Cat):
+            self.visit_Cat(node)
+        else:
+            NodeVisitor.visit_Slice(self, node)
 
     def visit_Assign(self, node):
         self.target_context = True
@@ -226,6 +251,10 @@ class _BasicLowerer(_Lowerer):
 
 class _ComplexSliceLowerer(_Lowerer):
     def visit_Slice(self, node):
+        if self.target_context:
+            node = _slice_through(node)
+            if isinstance(node, Cat):
+                return self.visit_Cat(node)
         if not isinstance(node.value, Signal):
             slice_proxy = Signal(value_bits_sign(node.value))
             if self.target_context:
