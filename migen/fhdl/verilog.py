@@ -21,14 +21,15 @@ _reserved_keywords = {
     "instance", "integer", "join", "large", "liblist", "library", "localparam",
     "macromodule", "medium", "module", "nand", "negedge", "nmos", "nor",
     "noshowcancelled", "not", "notif0", "notif1", "or", "output", "parameter",
-    "pmos", "posedge", "primitive", "pull0", "pull1" "pulldown",
-    "pullup", "pulsestyle_onevent", "pulsestyle_ondetect", "remos", "real",
+    "pmos", "posedge", "primitive", "pull0", "pull1", "pulldown",
+    "pullup", "pulsestyle_onevent", "pulsestyle_ondetect", "rcmos", "real",
     "realtime", "reg", "release", "repeat", "rnmos", "rpmos", "rtran",
     "rtranif0", "rtranif1", "scalared", "showcancelled", "signed", "small",
     "specify", "specparam", "strong0", "strong1", "supply0", "supply1",
     "table", "task", "time", "tran", "tranif0", "tranif1", "tri", "tri0",
-    "tri1", "triand", "trior", "trireg", "unsigned", "use", "vectored", "wait",
-    "wand", "weak0", "weak1", "while", "wire", "wor","xnor", "xor", "do"
+    "tri1", "triand", "trior", "trireg", "unsigned", "use", "uwire",
+    "vectored", "wait", "wand", "weak0", "weak1", "while", "wire", "wor",
+    "xnor", "xor", "do", "logic", "bool", "wone", "wreal"
 }
 
 
