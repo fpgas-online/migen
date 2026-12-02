@@ -140,6 +140,9 @@ class Evaluator:
                 if op == "~": return ~a
                 if op == "-" and len(ops) == 1: return -a
                 if op == "m":
+                    if a < 0:
+                        # The select is tested on its width, as an If condition is.
+                        a &= (1 << len(ops[0])) - 1
                     return self.eval(ops[1], postcommit) if a else self.eval(ops[2], postcommit)
                 # all ops with two params:
                 b = self.eval(ops[1], postcommit)
