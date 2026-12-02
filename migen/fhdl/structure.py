@@ -291,6 +291,7 @@ class Constant(_Value):
     Parameters
     ----------
     value : int
+        Wrapped to the width and signedness of the `Constant`.
     bits_sign : int or tuple or None
         Either an integer `bits` or a tuple `(bits, signed)`
         specifying the number of bits in this `Constant` and whether it is
@@ -310,6 +311,9 @@ class Constant(_Value):
         self.nbits, self.signed = bits_sign
         if not isinstance(self.nbits, int) or self.nbits <= 0:
             raise TypeError("Width must be a strictly positive integer")
+        self.value &= 2**self.nbits - 1
+        if self.signed and self.value >> (self.nbits - 1):
+            self.value -= 2**self.nbits
 
     def __hash__(self):
         return self.value
@@ -397,8 +401,6 @@ class Signal(_Value):
                 self.nbits, self.signed = bits_sign
             else:
                 self.nbits, self.signed = bits_sign, False
-        if isinstance(reset, (bool, int)):
-            reset = Constant(reset, (self.nbits, self.signed))
         if not isinstance(self.nbits, int) or self.nbits <= 0:
             raise ValueError("Signal width must be a strictly positive integer")
         if attr is None:
@@ -414,6 +416,11 @@ class Signal(_Value):
 
     def __setattr__(self, k, v):
         if k == "reset":
+            # Reduce any input to a Constant with the width and signedness of this signal.
+            if isinstance(v, Constant):
+                v = v.value
+            if isinstance(v, (bool, int)):
+                v = Constant(v, (self.nbits, self.signed))
             v = wrap(v)
         _Value.__setattr__(self, k, v)
 
