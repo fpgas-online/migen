@@ -216,9 +216,14 @@ def _build_pnd(signals):
 def build_namespace(signals, reserved_keywords=set()):
     pnd = _build_pnd(signals)
     ns = Namespace(pnd, reserved_keywords)
-    # register signals with name_override
-    swno = {signal for signal in signals if signal.name_override is not None}
-    for signal in sorted(swno, key=lambda x: x.duid):
+    # register signals with name_override, first those that can keep it
+    swno = sorted((signal for signal in signals if signal.name_override is not None),
+                  key=lambda x: x.duid)
+    firsts = {}
+    for signal in swno:
+        if signal.name_override not in reserved_keywords:
+            firsts.setdefault(signal.name_override, signal)
+    for signal in list(firsts.values()) + swno:
         ns.get_name(signal)
     return ns
 
@@ -226,6 +231,7 @@ def build_namespace(signals, reserved_keywords=set()):
 class Namespace:
     def __init__(self, pnd, reserved_keywords=set()):
         self.counts = {k: 1 for k in reserved_keywords}
+        self.names = set()  # checking via sigs.values() is much slower with quadratic complexity
         self.sigs = {}
         self.pnd = pnd
         self.clock_domains = dict()
@@ -244,15 +250,14 @@ class Namespace:
         else:
             sig_name = self.pnd[sig]
         try:
-            n = self.sigs[sig]
+            name = self.sigs[sig]
         except KeyError:
-            try:
-                n = self.counts[sig_name]
-            except KeyError:
-                n = 0
-            self.sigs[sig] = n
+            n = self.counts.get(sig_name, 0)
+            name = sig_name + "_" + str(n) if n else sig_name
+            while name in self.names:
+                n += 1
+                name = sig_name + "_" + str(n)
             self.counts[sig_name] = n + 1
-        if n:
-            return sig_name + "_" + str(n)
-        else:
-            return sig_name
+            self.names.add(name)
+            self.sigs[sig] = name
+        return name
