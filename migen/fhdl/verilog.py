@@ -45,11 +45,15 @@ def _printsig(ns, s):
 
 
 def _printconstant(node):
-    if node.signed:
-        val = node.value if node.value >= 0 else 2**node.nbits + node.value
-        return (str(node.nbits) + "'sd" + str(val), True)
+    val = node.value & (2**node.nbits - 1)
+    if node.nbits > 2048:  # decimal could exceed the digit limits of Python and Icarus
+        digits = "h" + format(val, "x")
     else:
-        return str(node.nbits) + "'d" + str(node.value), False
+        digits = "d" + str(val)
+    if node.signed:
+        return (str(node.nbits) + "'s" + digits, True)
+    else:
+        return str(node.nbits) + "'" + digits, False
 
 
 def _printexpr(ns, node):

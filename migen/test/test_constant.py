@@ -75,6 +75,12 @@ class PrintCase(unittest.TestCase):
         self.assertIn("r = 4'd15;", src)
         self.assertNotIn("d-", src)
 
+    def test_wide(self):
+        m = Module()
+        o = Signal(4096)
+        m.comb += o.eq(Constant(-1, (4096, False)))
+        self.assertIn("4096'h" + "f"*1024 + ";", verilog.convert(m, {o}).main_source)
+
     def test_memory_rows(self):
         m = Module()
         m.specials.mem = Memory(8, 4, init=[-1, 0x1ff, 3])
