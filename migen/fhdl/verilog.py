@@ -349,6 +349,12 @@ def convert(fi, ios=None, name="top",
     insert_resets(f)
     f = lower_basics(f)
     f, lowered_specials = lower_specials(special_overrides, f)
+    # Special overrides create new slices after the first slicing pass has already run. Without lowering them again,
+    # we end up with invalid Verilog being emitted (like `{b[0], a[1]}[0]` for example). The sequence is as follows:
+    # `convert` lowers complex slices once, before `lower_specials`. Then `lower_specials` applies overrides, which
+    # may create new slices, and when the value isn't a plain signal they are slices of a Cat or of a slice.
+    # The second `lower_basics` doesn't lower slices, so those new slices would reach the printer as-is.
+    f = lower_complex_slices(f)
     f = lower_basics(f)
 
     for io in sorted(ios, key=lambda x: x.duid):
