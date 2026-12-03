@@ -17,3 +17,8 @@ class SignalSizeCase(unittest.TestCase):
         self.assertEqual(len(self.s), 13)
         self.assertEqual(len(self.i), 8)
         self.assertEqual(len(self.j), 8)
+
+    def test_memory_location(self):
+        mem = Memory(13, 2)
+        self.assertEqual(len(mem[0]), 13)
+        self.assertEqual(len(Cat(mem[0], mem[1][:4])), 17)

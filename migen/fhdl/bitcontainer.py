@@ -118,5 +118,8 @@ def value_bits_sign(v):
         bsc = list(map(value_bits_sign, v.choices))
         return max(bs[0] for bs in bsc), any(bs[1] for bs in bsc)
     else:
+        from migen.fhdl.specials import _MemoryLocation
+        if isinstance(v, _MemoryLocation):
+            return v.memory.width, False
         raise TypeError("Can not calculate bit length of {} {}".format(
             type(v), v))
