@@ -137,7 +137,7 @@ class Evaluator:
                 ops = node.operands
                 a = self.eval(ops[0], postcommit)
                 # all ops with one param:
-                if op == "~": return ~a
+                if op == "~": return ~int(a)
                 if op == "-" and len(ops) == 1: return -a
                 if op == "m":
                     if a < 0:
