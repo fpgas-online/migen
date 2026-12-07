@@ -114,10 +114,10 @@ class _Value(DUID):
     def __getitem__(self, key):
         n = len(self)
         if isinstance(key, int):
-            if key >= n:
-                raise IndexError
             if key < 0:
                 key += n
+            if not 0 <= key < n:
+                raise IndexError
             return _Slice(self, key, key+1)
         elif isinstance(key, slice):
             start, stop, step = key.indices(n)
@@ -210,6 +210,8 @@ class _Slice(_Value):
         _Value.__init__(self)
         if not isinstance(start, int) or not isinstance(stop, int):
             raise TypeError("Slice boundaries must be integers")
+        if start > stop:
+            raise IndexError("Slice start {} exceeds slice stop {}".format(start, stop))
         self.value = wrap(value)
         self.start = start
         self.stop = stop
