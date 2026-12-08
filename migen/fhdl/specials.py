@@ -277,6 +277,8 @@ class _MemoryLocation(_Value):
 
 class Memory(Special):
     def __init__(self, width, depth, init=None, name=None):
+        if not width:
+            raise ValueError("Memory width must be positive")
         Special.__init__(self)
         self.width = width
         self.depth = depth

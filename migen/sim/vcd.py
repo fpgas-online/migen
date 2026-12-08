@@ -62,6 +62,8 @@ class VCDWriter:
             self._write_primitive_value(self.buffer_file, signal, value)
 
     def set(self, signal, value):
+        if not len(signal):
+            return
         if signal not in self.signal_values or self.signal_values[signal] != value:
             self._write_value(self.buffer_file, signal, value)
             self.signal_values[signal] = value

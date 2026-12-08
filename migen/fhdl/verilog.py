@@ -4,8 +4,9 @@ import collections.abc
 import logging
 
 from migen.fhdl.structure import *
-from migen.fhdl.structure import _Operator, _Slice, _Assign, _Fragment, _Part
+from migen.fhdl.structure import _Value, _Operator, _Slice, _Assign, _Fragment, _Part
 from migen.fhdl.tools import *
+from migen.fhdl.visit import NodeVisitor
 from migen.fhdl.namer import build_namespace
 from migen.fhdl.conv_output import ConvOutput
 
@@ -45,6 +46,8 @@ def _printsig(ns, s):
 
 
 def _printconstant(node):
+    if not node.nbits:
+        return "1'd0", False
     val = node.value & (2**node.nbits - 1)
     if node.nbits > 2048:  # decimal could exceed the digit limits of Python and Icarus
         digits = "h" + format(val, "x")
@@ -54,6 +57,13 @@ def _printconstant(node):
         return (str(node.nbits) + "'s" + digits, True)
     else:
         return str(node.nbits) + "'" + digits, False
+
+
+def _printsigned(node, r):
+    # a zero-width value takes no sign bit
+    if isinstance(node, Constant) and not node.nbits:
+        return "1'sd0"
+    return "$signed({1'd0, " + r + "})"
 
 
 def _printexpr(ns, node):
@@ -69,7 +79,7 @@ def _printexpr(ns, node):
                 if s1:
                     r = node.op + r1
                 else:
-                    r = "-$signed({1'd0, " + r1 + "})"
+                    r = "-" + _printsigned(node.operands[0], r1)
                 s = True
             else:
                 r = node.op + r1
@@ -78,9 +88,9 @@ def _printexpr(ns, node):
             r2, s2 = _printexpr(ns, node.operands[1])
             if node.op not in ["<<<", ">>>"]:
                 if s2 and not s1:
-                    r1 = "$signed({1'd0, " + r1 + "})"
+                    r1 = _printsigned(node.operands[0], r1)
                 if s1 and not s2:
-                    r2 = "$signed({1'd0, " + r2 + "})"
+                    r2 = _printsigned(node.operands[1], r2)
             r = r1 + " " + node.op + " " + r2
             s = s1 or s2
         elif arity == 3:
@@ -88,9 +98,9 @@ def _printexpr(ns, node):
             r2, s2 = _printexpr(ns, node.operands[1])
             r3, s3 = _printexpr(ns, node.operands[2])
             if s2 and not s3:
-                r3 = "$signed({1'd0, " + r3 + "})"
+                r3 = _printsigned(node.operands[2], r3)
             if s3 and not s2:
-                r2 = "$signed({1'd0, " + r2 + "})"
+                r2 = _printsigned(node.operands[1], r2)
             r = r1 + " ? " + r2 + " : " + r3
             s = s2 or s3
         else:
@@ -168,7 +178,7 @@ def _printnode(ns, at, level, node):
         for arg in node.args:
             s += ", "
             if isinstance(arg, Signal):
-                s += ns.get_name(arg)
+                s += ns.get_name(arg) if arg.nbits else "1'd0"
             else:
                 s += str(arg)
         return "\t"*level + "$display(" + s + ");\n"
@@ -229,6 +239,8 @@ def _printheader(f, ios, name, ns, attr_translate):
     r = "module " + name + "(\n"
     firstp = True
     for sig in sorted(ios, key=lambda x: x.duid):
+        if not len(sig):
+            continue
         if not firstp:
             r += ",\n"
         firstp = False
@@ -328,6 +340,23 @@ class DummyAttrTranslate:
         return (k, "true")
 
 
+class _ZeroWidthFinder(NodeVisitor):
+    def __init__(self):
+        self.found = False
+
+    def visit(self, node):
+        if isinstance(node, _Value) and not value_bits_sign(node)[0]:
+            self.found = True
+        else:
+            NodeVisitor.visit(self, node)
+
+
+def _has_zero_width(node):
+    finder = _ZeroWidthFinder()
+    finder.visit(node)
+    return finder.found
+
+
 def convert(fi, ios=None, name="top",
   special_overrides=dict(),
   attr_translate=DummyAttrTranslate(),
@@ -367,6 +396,18 @@ def convert(fi, ios=None, name="top",
     # The second `lower_basics` doesn't lower slices, so those new slices would reach the printer as-is.
     f = lower_complex_slices(f)
     f = lower_basics(f)
+    specials = f.specials - lowered_specials
+    for special in specials:
+        for obj, attr, direction in special.iter_expressions():
+            # Assignments to zero-width targets are simply dropped.
+            # Specials keep all connections, so having a zero-width value there is an error as it can be neither
+            # printed nor dropped.
+            # Inputs are ok because a zero-width input has already been reduced to constant zero.
+            # Outputs lose zero-width parts when lowered, so an output can only be zero-width as a whole.
+            # Inouts are not lowered at all, so a zero-width value may be anywhere inside one,
+            # and the whole expression has to be searched, see _has_zero_width().
+            if direction != SPECIAL_INPUT and _has_zero_width(getattr(obj, attr)):  # the search is None-safe
+                raise ValueError("A zero-width value cannot be an output or inout of a special")
 
     for io in sorted(ios, key=lambda x: x.duid):
         if io.name_override is None:
@@ -383,7 +424,7 @@ def convert(fi, ios=None, name="top",
     src += _printheader(f, ios, name, ns, attr_translate)
     src += _printcomb(f, ns, display_run=display_run)
     src += _printsync(f, ns)
-    src += _printspecials(special_overrides, f.specials - lowered_specials,
+    src += _printspecials(special_overrides, specials,
         ns, r.add_data_file, attr_translate)
     src += "endmodule\n"
     r.set_main_source(src)

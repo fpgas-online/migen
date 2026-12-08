@@ -282,7 +282,7 @@ class Replicate(_Value):
     def __init__(self, v, n):
         _Value.__init__(self)
         if not isinstance(n, int) or n < 0:
-            raise TypeError("Replication count must be a positive integer")
+            raise TypeError("Replication count must be a non-negative integer")
         self.v = wrap(v)
         self.n = n
 
@@ -311,8 +311,9 @@ class Constant(_Value):
         elif isinstance(bits_sign, int):
             bits_sign = bits_sign, self.value < 0
         self.nbits, self.signed = bits_sign
-        if not isinstance(self.nbits, int) or self.nbits <= 0:
-            raise TypeError("Width must be a strictly positive integer")
+        if not isinstance(self.nbits, int) or self.nbits < 0:
+            raise TypeError("Width must be a non-negative integer")
+        self.signed = self.signed and self.nbits > 0
         self.value &= 2**self.nbits - 1
         if self.signed and self.value >> (self.nbits - 1):
             self.value -= 2**self.nbits
@@ -394,17 +395,21 @@ class Signal(_Value):
             if max is None:
                 max = 2
             max -= 1  # make both bounds inclusive
-            assert(min < max)
+            assert(min <= max)
             self.signed = min < 0 or max < 0
-            self.nbits = _builtins.max(bits_for(min, self.signed), bits_for(max, self.signed))
+            if min == max == 0:
+                self.nbits = 0
+            else:
+                self.nbits = _builtins.max(bits_for(min, self.signed), bits_for(max, self.signed))
         else:
             assert(min is None and max is None)
             if isinstance(bits_sign, tuple):
                 self.nbits, self.signed = bits_sign
             else:
                 self.nbits, self.signed = bits_sign, False
-        if not isinstance(self.nbits, int) or self.nbits <= 0:
-            raise ValueError("Signal width must be a strictly positive integer")
+        if not isinstance(self.nbits, int) or self.nbits < 0:
+            raise ValueError("Signal width must be a non-negative integer")
+        self.signed = self.signed and self.nbits > 0
         if attr is None:
             attr = set()
 

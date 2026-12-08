@@ -1,5 +1,5 @@
 from migen.fhdl.structure import *
-from migen.fhdl.structure import _Slice, _Part, _Assign, _Fragment, _ArrayProxy
+from migen.fhdl.structure import _Operator, _Slice, _Part, _Assign, _Fragment, _ArrayProxy
 from migen.fhdl.visit import NodeVisitor, NodeTransformer
 from migen.fhdl.bitcontainer import value_bits_sign
 from migen.util.misc import flat_iteration
@@ -44,8 +44,12 @@ class _TargetLister(NodeVisitor):
             node = _slice_through(node)
         if isinstance(node, Cat):
             self.visit_Cat(node)
-        else:
+        elif node.start < node.stop:
             NodeVisitor.visit_Slice(self, node)
+
+    def visit_Replicate(self, node):
+        if node.n:
+            NodeVisitor.visit_Replicate(self, node)
 
     def visit_Assign(self, node):
         self.target_context = True
@@ -211,6 +215,8 @@ class _Lowerer(NodeTransformer):
         return _Part(self.visit(node.value), self._visit_read(node.offset), node.width)
 
     def visit_Assign(self, node):
+        if not value_bits_sign(node.l)[0]:
+            return []
         old_target_context, old_extra_stmts = self.target_context, self.extra_stmts
         self.extra_stmts = []
 
@@ -226,16 +232,58 @@ class _Lowerer(NodeTransformer):
         return r
 
 
+def _is_zero_width(node):
+    return isinstance(node, Constant) and not node.nbits
+
+
 # Basics are FHDL structure elements that back-ends are not required to support
 # but can be expressed in terms of other elements (lowered) before conversion.
+# Zero-width reads become Constant(0, 0); zero-width elements dropped from concatenations.
 class _BasicLowerer(_Lowerer):
     def __init__(self, clock_domains):
         self.clock_domains = clock_domains
         _Lowerer.__init__(self)
 
+    def visit_Signal(self, node):
+        return node if node.nbits else Constant(0, 0)
+
+    def visit_Operator(self, node):
+        r = _Operator(node.op, [self.visit(o) for o in node.operands])
+        if any(map(_is_zero_width, r.operands)) and not value_bits_sign(r)[0]:
+            return Constant(0, 0)
+        return r
+
+    def visit_Slice(self, node):
+        if node.start == node.stop:
+            return Constant(0, 0)
+        return NodeTransformer.visit_Slice(self, node)
+
+    def visit_Part(self, node):
+        if not node.width:
+            return Constant(0, 0)
+        r = _Part(self.visit(node.value), node.offset, node.width)
+        if _is_zero_width(r.value):
+            if self.target_context:
+                raise ValueError("A part of a zero-width value cannot be assigned to")
+            return Constant(0, node.width)
+        return _Part(r.value, self._visit_read(node.offset), node.width)
+
+    def visit_Cat(self, node):
+        l = [e for e in map(self.visit, node.l) if not _is_zero_width(e)]
+        return Cat(*l) if l else Constant(0, 0)
+
+    def visit_Replicate(self, node):
+        if not node.n:
+            return Constant(0, 0)
+        r = Replicate(self.visit(node.v), node.n)
+        return r.v if _is_zero_width(r.v) else r
+
     def visit_ArrayProxy(self, node):
+        bits_sign = value_bits_sign(node)
+        if not bits_sign[0]:
+            return Constant(0, 0)
         # TODO: rewrite without variables
-        array_muxed = Signal(value_bits_sign(node), variable=True)
+        array_muxed = Signal(bits_sign, variable=True)
         if self.target_context:
             k = self._visit_read(node.key)
             cases = {}
@@ -269,7 +317,7 @@ class _ComplexSliceLowerer(_Lowerer):
             node = _slice_through(node)
             if isinstance(node, Cat):
                 return self.visit_Cat(node)
-        if not isinstance(node.value, Signal):
+        if not isinstance(node.value, Signal) and node.start < node.stop:
             slice_proxy = Signal(value_bits_sign(node.value))
             if self.target_context:
                 a = _Assign(node.value, slice_proxy)

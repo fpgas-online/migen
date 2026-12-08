@@ -94,6 +94,7 @@ class Evaluator:
         self.replaced_memories = replaced_memories
         self.signal_values = [None] * DUID.get_max_duid() # index by duid
         self.modifications = dict() # duid -> int
+        self.widths = dict() # duid -> int
 
     def commit_changed(self):
         changed = False
@@ -119,6 +120,14 @@ class Evaluator:
         mods.clear()
         return r
 
+    def _width(self, node):
+        # cached because computing the width walks the whole expression
+        try:
+            return self.widths[node.duid]
+        except KeyError:
+            r = self.widths[node.duid] = value_bits_sign(node)[0]
+            return r
+
     def eval(self, node, postcommit=False):
         t = type(node)
         while True:
@@ -137,7 +146,9 @@ class Evaluator:
                 ops = node.operands
                 a = self.eval(ops[0], postcommit)
                 # all ops with one param:
-                if op == "~": return ~int(a)
+                if op == "~":
+                    # a zero-width value reads as 0, and so does its inverse
+                    return ~int(a) if self._width(ops[0]) else 0
                 if op == "-" and len(ops) == 1: return -a
                 if op == "m":
                     if a < 0:
@@ -268,6 +279,8 @@ class Evaluator:
                 elif isinstance(node, _Part): t = _Part
                 elif isinstance(node, _ArrayProxy): t = _ArrayProxy
                 elif isinstance(node, _MemoryLocation): t = _MemoryLocation
+                elif not len(node):
+                    return
                 else:
                     raise NotImplementedError(node)
 
