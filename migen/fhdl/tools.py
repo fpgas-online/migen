@@ -1,5 +1,5 @@
 from migen.fhdl.structure import *
-from migen.fhdl.structure import _Slice, _Part, _Assign, _Fragment
+from migen.fhdl.structure import _Slice, _Part, _Assign, _Fragment, _ArrayProxy
 from migen.fhdl.visit import NodeVisitor, NodeTransformer
 from migen.fhdl.bitcontainer import value_bits_sign
 from migen.util.misc import flat_iteration
@@ -196,6 +196,20 @@ class _Lowerer(NodeTransformer):
         self.extra_stmts = []
         self.comb = []
 
+    def _visit_read(self, node):
+        # Array keys and part offsets are read, also in an assignment target
+        old_target_context, self.target_context = self.target_context, False
+        r = self.visit(node)
+        self.target_context = old_target_context
+        return r
+
+    def visit_ArrayProxy(self, node):
+        return _ArrayProxy([self.visit(choice) for choice in node.choices],
+            self._visit_read(node.key))
+
+    def visit_Part(self, node):
+        return _Part(self.visit(node.value), self._visit_read(node.offset), node.width)
+
     def visit_Assign(self, node):
         old_target_context, old_extra_stmts = self.target_context, self.extra_stmts
         self.extra_stmts = []
@@ -223,7 +237,7 @@ class _BasicLowerer(_Lowerer):
         # TODO: rewrite without variables
         array_muxed = Signal(value_bits_sign(node), variable=True)
         if self.target_context:
-            k = self.visit(node.key)
+            k = self._visit_read(node.key)
             cases = {}
             for n, choice in enumerate(node.choices):
                 cases[n] = [self.visit_Assign(_Assign(choice, array_muxed))]
@@ -278,11 +292,7 @@ class _ComplexPartLowerer(_Lowerer):
             self.comb.append(self.visit_Assign(a))
         if not isinstance(node.offset, Signal):
             offset_proxy = Signal(value_bits_sign(node.offset))
-            if self.target_context:
-                a = _Assign(node.offset, offset_proxy)
-            else:
-                a = _Assign(offset_proxy, node.offset)
-            self.comb.append(self.visit_Assign(a))
+            self.comb.append(self.visit_Assign(_Assign(offset_proxy, node.offset)))
         node = _Part(value_proxy, offset_proxy, node.width)
         return NodeTransformer.visit_Part(self, node)
 
